@@ -522,6 +522,17 @@ function getSpeedMultiplier() {
   // Preserve level 0 and scale level 8 to 1.5x its previous speed.
   return 1 + (getSpeed() / 8) * 0.5;
 }
+// Smooth pursuit frequency (cycles per second) for speed levels 0-8.
+// Level 2 = 0.1 Hz, level 6 = 0.5 Hz.
+const PURSUIT_HZ=[0.05,0.075,0.1,0.2,0.3,0.4,0.5,0.6,0.7];
+function getPursuitHz() {
+  return PURSUIT_HZ[clamp(Math.round(getSpeed()),0,8)];
+}
+// Saccade target-jump interval in ms for speed levels 0-8.
+// Level 4 = 1000 ms; each level step changes the interval by a factor of 2^(1/4).
+function getSaccadeIntervalMs() {
+  return 2000*Math.pow(2,-clamp(Math.round(getSpeed()),0,8)/4);
+}
 function readSymptomScores(prefix) {
   const names=["Headache","Dizziness","Nausea","Fogginess"];
   const result={};
@@ -1055,20 +1066,20 @@ function currentTarget(t,dt) {
   const rangeY=1-2*margin;
 
   if (mode==="pursuitH") {
-    const phase=(t/1000)*(0.12+speed*0.035)*getSpeedMultiplier();
+    const phase=(t/1000)*2*Math.PI*getPursuitHz();
     target.x=margin+(0.5+0.5*Math.sin(phase))*rangeX;
     target.y=0.5;
   } else if (mode==="pursuitV") {
-    const phase=(t/1000)*(0.12+speed*0.035)*getSpeedMultiplier();
+    const phase=(t/1000)*2*Math.PI*getPursuitHz();
     target.x=0.5;
     target.y=margin+(0.5+0.5*Math.sin(phase))*rangeY;
   } else if (mode==="pursuitD1") {
-    const phase=(t/1000)*(0.12+speed*0.035)*getSpeedMultiplier();
+    const phase=(t/1000)*2*Math.PI*getPursuitHz();
     const p=0.5+0.5*Math.sin(phase);
     target.x=margin+p*rangeX;
     target.y=margin+p*rangeY;
   } else if (mode==="pursuitD2") {
-    const phase=(t/1000)*(0.12+speed*0.035)*getSpeedMultiplier();
+    const phase=(t/1000)*2*Math.PI*getPursuitHz();
     const p=0.5+0.5*Math.sin(phase);
     target.x=margin+p*rangeX;
     target.y=margin+(1-p)*rangeY;
@@ -1095,9 +1106,8 @@ function currentTarget(t,dt) {
         chooseRandomSaccadeTarget();
       }
 
-      // Higher speed levels shorten the pause between jumps.
-      const oldInterval=Math.max(450,1400-speed*90);
-      saccadeNextAt=performance.now()+oldInterval/getSpeedMultiplier();
+      // Time between target jumps: level 4 = 1.0 s, each level ~19% faster/slower.
+      saccadeNextAt=performance.now()+getSaccadeIntervalMs();
     }
   } else if (isOPK(mode)) {
     // Speed level 8 is 1.5x the previous level-8 stripe speed.
